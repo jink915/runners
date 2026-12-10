@@ -3,7 +3,8 @@ on:
   workflow_dispatch:
     inputs:
       mode: { description: "read 또는 write", required: true, default: "read" }
-      payload: { description: "write일 때 암호화된 내용", required: false, default: "" }
+      payload: { description: "write일 때 답변 목록(base64 JSON)", required: false, default: "" }
+      pubkey: { description: "read일 때 일회용 공개키(base64 PEM)", required: false, default: "" }
 concurrency: { group: requests-ops, cancel-in-progress: false }
 jobs:
   ops:
@@ -26,3 +27,4 @@ jobs:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           MODE: ${{ inputs.mode }}
           PAYLOAD: ${{ inputs.payload }}
+          PUBKEY: ${{ inputs.pubkey }}

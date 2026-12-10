@@ -1,12 +1,12 @@
 // 요청게시판 읽기/답변 쓰기 (GitHub Actions에서만 실행)
-// 공개 저장소라 실행 기록에는 건수만 남기고, 요청 내용은 tools/req_pub.pem(공개키)으로 암호화해서 넘겨요.
-// 풀 수 있는 개인키는 저장소 밖에만 있어요. 답변(write)은 저장소 쓰기 권한이 있어야 실행할 수 있어요.
+// 공개 저장소라 실행 기록에는 건수만 남기고, 요청 내용은 실행할 때마다 받은 일회용 공개키(PUBKEY)로 암호화해서 넘겨요.
+// 그 짝인 개인키는 요청한 작업 세션 안에만 있다가 사라져요. 실행(읽기·답변)은 저장소 쓰기 권한이 있어야 할 수 있어요.
 import { initializeApp, applicationDefault } from "firebase-admin/app";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import crypto from "node:crypto";
 import fs from "node:fs";
 
-const PUB = fs.readFileSync(new URL("../tools/req_pub.pem", import.meta.url), "utf8");
+const PUB = Buffer.from(process.env.PUBKEY || "", "base64").toString("utf8");
 // 무작위 AES 키로 내용을 잠그고, 그 키를 공개키로 다시 잠가요
 const enc = obj => { const key = crypto.randomBytes(32), iv = crypto.randomBytes(12); const c = crypto.createCipheriv("aes-256-gcm", key, iv);
   const data = Buffer.concat([c.update(JSON.stringify(obj), "utf8"), c.final()]);
@@ -18,6 +18,7 @@ initializeApp({ credential: applicationDefault(), projectId: "runners-prepare" }
 const db = getFirestore();
 const out = (k, v) => process.env.GITHUB_OUTPUT && fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`);
 const mode = process.argv[2];
+if ((mode === "read" || mode === "test") && !PUB.includes("BEGIN PUBLIC KEY")) { console.error("공개키(pubkey)가 필요해요"); process.exit(1); }
 
 if (mode === "test") { console.log("REQ_ENC:" + enc([{ id: "test", status: "open", text: "연결 확인용 테스트" }])); console.log("테스트 파일 1건"); out("count", 1); }
 else if (mode === "read") {
