@@ -11,7 +11,8 @@ const PUB = fs.readFileSync(new URL("../tools/req_pub.pem", import.meta.url), "u
 const enc = obj => { const key = crypto.randomBytes(32), iv = crypto.randomBytes(12); const c = crypto.createCipheriv("aes-256-gcm", key, iv);
   const data = Buffer.concat([c.update(JSON.stringify(obj), "utf8"), c.final()]);
   const wk = crypto.publicEncrypt({ key: PUB, padding: crypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256" }, key);
-  return JSON.stringify({ wk: wk.toString("base64"), iv: iv.toString("base64"), tag: c.getAuthTag().toString("base64"), data: data.toString("base64") }); };
+  // 기록에서 { } 같은 글자가 가려지지 않게 통째로 base64로 바꿔요
+  return Buffer.from(JSON.stringify({ wk: wk.toString("base64"), iv: iv.toString("base64"), tag: c.getAuthTag().toString("base64"), data: data.toString("base64") })).toString("base64"); };
 
 initializeApp({ credential: applicationDefault(), projectId: "runners-prepare" });
 const db = getFirestore();
