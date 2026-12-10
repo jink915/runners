@@ -18,14 +18,15 @@ const db = getFirestore();
 const out = (k, v) => process.env.GITHUB_OUTPUT && fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`);
 const mode = process.argv[2];
 
-if (mode === "test") { fs.writeFileSync("req.enc", enc([{ id: "test", status: "open", text: "연결 확인용 테스트" }])); console.log("테스트 파일 1건"); out("count", 1); }
+if (mode === "test") { console.log("REQ_ENC:" + enc([{ id: "test", status: "open", text: "연결 확인용 테스트" }])); console.log("테스트 파일 1건"); out("count", 1); }
 else if (mode === "read") {
   const snap = await db.collection("requests").where("status", "in", ["open", "doing"]).get();
   const iso = t => t?.toDate ? t.toDate().toISOString() : (typeof t === "number" ? new Date(t).toISOString() : "");
   const rows = snap.docs.map(x => { const r = x.data();
     return { id: x.id, status: r.status, cat: r.cat || "etc", where: r.where || "", text: String(r.text || ""), name: r.name || "", reply: r.reply || "", createdAt: iso(r.createdAt || r.at) }; })
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  if (rows.length) fs.writeFileSync("req.enc", enc(rows));
+  // 암호문만 기록에 남겨요 (개인키 없이는 못 풀어요). 읽은 뒤 실행 기록은 지워요.
+  if (rows.length) console.log("REQ_ENC:" + enc(rows));
   const n = s => rows.filter(r => r.status === s).length;
   console.log(`처리할 요청 ${rows.length}건 (새 요청 ${n("open")} · 확인 중 ${n("doing")})`);
   out("count", rows.length);

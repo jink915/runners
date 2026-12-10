@@ -26,7 +26,3 @@ jobs:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           MODE: ${{ inputs.mode }}
           PAYLOAD: ${{ inputs.payload }}
-      - name: 암호화된 요청 파일 (하루 뒤 자동 삭제)
-        if: (inputs.mode == 'read' || inputs.mode == 'test') && steps.run.outputs.count != '0'
-        uses: actions/upload-artifact@v4
-        with: { name: req-enc, path: functions/req.enc, retention-days: 1 }
