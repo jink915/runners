@@ -18,7 +18,8 @@ const db = getFirestore();
 const out = (k, v) => process.env.GITHUB_OUTPUT && fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`);
 const mode = process.argv[2];
 
-if (mode === "read") {
+if (mode === "test") { fs.writeFileSync("req.enc", enc([{ id: "test", status: "open", text: "연결 확인용 테스트" }])); console.log("테스트 파일 1건"); out("count", 1); }
+else if (mode === "read") {
   const snap = await db.collection("requests").where("status", "in", ["open", "doing"]).get();
   const iso = t => t?.toDate ? t.toDate().toISOString() : (typeof t === "number" ? new Date(t).toISOString() : "");
   const rows = snap.docs.map(x => { const r = x.data();
