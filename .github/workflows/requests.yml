@@ -1,0 +1,32 @@
+name: 요청게시판 읽기·답변
+on:
+  workflow_dispatch:
+    inputs:
+      mode: { description: "read 또는 write", required: true, default: "read" }
+      payload: { description: "write일 때 암호화된 내용", required: false, default: "" }
+concurrency: { group: requests-ops, cancel-in-progress: false }
+jobs:
+  ops:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --omit=dev --no-audit --no-fund
+        working-directory: functions
+      - name: 실행 (기록에는 건수만 남아요)
+        id: run
+        working-directory: functions
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          node req-ops.mjs "$MODE"
+          rm -f "$RUNNER_TEMP/sa.json"
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          MODE: ${{ inputs.mode }}
+          PAYLOAD: ${{ inputs.payload }}
+      - name: 암호화된 요청 파일 (하루 뒤 자동 삭제)
+        if: inputs.mode == 'read' && steps.run.outputs.count != '0'
+        uses: actions/upload-artifact@v4
+        with: { name: req-enc, path: functions/req.enc, retention-days: 1 }

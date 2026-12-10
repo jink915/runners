@@ -1,5 +1,5 @@
 {
-  "functions": [{ "source": "functions", "codebase": "default", "runtime": "nodejs22", "ignore": ["node_modules", "region.mjs", "gh-remind.mjs", ".git"] }],
+  "functions": [{ "source": "functions", "codebase": "default", "runtime": "nodejs22", "ignore": ["node_modules", "region.mjs", "gh-remind.mjs", "req-ops.mjs", ".git"] }],
   "hosting": {
     "site": "anam1-runners",
     "public": "_site",
