@@ -1690,5 +1690,5 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px color-mix(in srgb,v
 .quick{z-index:4}
 .exp-form .exp-flow.top,.sheet .exp-flow.top{padding:0 18px}
 .post-meta > .post-acts{flex-direction:row}
-.tab-badge{translate:5px -1px}
+@media (max-width:720px){ .tab-ic{position:relative} .tab-badge{left:15px;right:auto;top:-5px;translate:0 0} }
 @media (max-width:720px){ .xl td{word-break:keep-all} }
