@@ -1,6 +1,6 @@
 // 앱 화면은 캐시해 두고 오프라인에서도 열리게, 본문 데이터는 항상 최신을 먼저 시도
-const V = "runners-v74";
-const SHELL = ["./", "index.html", "style.css", "app.js", "firebase-config.js", "manifest.webmanifest",
+const V = "runners-v75";
+const SHELL = ["./", "index.html", "style.css", "fonts/pretendard.css", "app.js", "firebase-config.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
   "img/sheep-heart.webp", "img/sheep-wave.webp", "img/sheep-pray.webp"];
 const SDK = ["firebase-app.js","firebase-auth.js","firebase-firestore.js","firebase-messaging.js"].map(f=>"https://www.gstatic.com/firebasejs/10.12.2/"+f);
@@ -19,6 +19,11 @@ self.addEventListener("fetch", e => {
       e.respondWith(fetch(req).then(r=>{ const c=r.clone(); caches.open(V).then(x=>x.put(req,c)); return r; }).catch(()=>caches.match(req)));
       return;
     }
+    // 글꼴 조각은 바뀌지 않으니 저장해 둔 것 먼저
+    if(url.pathname.endsWith(".woff2")){
+      e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r=>{ if(r.ok){ const c=r.clone(); caches.open(V).then(x=>x.put(req,c)); } return r; })));
+      return;
+    }
     // 화면 파일: 항상 최신을 먼저 받고(3초 안에), 오프라인·느릴 때만 저장해 둔 것 사용
     e.respondWith((async () => {
       const net = fetch(req, {cache:"no-cache"}).then(r=>{ if(r.ok){ const c=r.clone(); caches.open(V).then(x=>x.put(req,c)); } return r; });
@@ -28,7 +33,7 @@ self.addEventListener("fetch", e => {
     })());
     return;
   }
-  if(url.href.startsWith("https://www.gstatic.com/firebasejs/") || url.host==="fonts.gstatic.com" || url.host==="fonts.googleapis.com"){
+  if(url.href.startsWith("https://www.gstatic.com/firebasejs/")){
     e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r=>{ const c=r.clone(); caches.open(V).then(x=>x.put(req,c)); return r; })));
   }
 });
