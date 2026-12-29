@@ -20,7 +20,7 @@ const DEFAULT_TOPICS = `1. 지난 주 주신 말씀에 대한 감사
 
 (관리자가 더보기 → 기도제목에서 실제 기도제목을 적어 두면 이 내용 대신 보여요)`;
 
-const APP_VERSION = "12.29-1";   // 더보기 맨 아래에 보여서, 휴대폰이 최신 버전인지 확인할 수 있어요
+const APP_VERSION = "12.29-2";   // 더보기 맨 아래에 보여서, 휴대폰이 최신 버전인지 확인할 수 있어요
 const store = { get:k=>{ try{ return localStorage.getItem(k); }catch{ return null; } }, set:(k,v)=>{ try{ v==null?localStorage.removeItem(k):localStorage.setItem(k,v); }catch{} } };
 // 알림 종류: 기본 요일(0=일 … 6=토)과 시각(시). 각자 앱에서 바꿀 수 있어요.
 const ALERTS = [
@@ -89,6 +89,8 @@ const editOf = m => !m ? [] : (m.owner || m.role==="admin") ? [...ALL_DEPTS] : m
 const viewOf = m => !m ? [] : (Array.isArray(m.view) ? m.view.filter(d=>ALL_DEPTS.includes(d)) : []);
 const levelOf = (m, d) => editOf(m).includes(d) ? "edit" : viewOf(m).includes(d) ? "view" : "none";
 const isPlainMember = () => S.approved && !S.isAdmin && !editOf(S.member).length && !viewOf(S.member).length;
+// 홈의 "이번 주 출석"은 리더만: 팀 명단에 리더로 적힌 사람과 리더단 권한을 받은 사람 (관리자라도 리더가 아니면 숨겨요)
+const isLeader = () => sees("leaders") && ((!S.isAdmin && levelOf(S.member,"leaders")!=="none") || (!!myName() && TEAMS.some(t=>S.teams[t.id]?.leader===myName())));
 const sees = d => d==="home" ? S.approved : (S.isAdmin || (S.approved && levelOf(S.member, d)!=="none"));
 const can = d => S.isAdmin || (S.approved && editOf(S.member).includes(d));
 // 알림 목록은 내 부서에 맞는 것만: 사회자 알림은 사회부(보기·운영), 생일은 챙김부, 결의서 도착은 총무부 운영
@@ -1164,17 +1166,6 @@ function pNotice(){
       ${p.pinned?`<span class="ptag">공지</span>`:`<span class="pdot"></span>`}<span class="pt">${esc(p.title||"")}</span>${p.commentCount?`<span class="pc">[${p.commentCount}]</span>`:""}${isNew(p)?`<span class="pnew">N</span>`:""}
       <span class="pd">${pmd(new Date(tsOf(p)||Date.now()+0).toISOString().slice(0,10))}</span></button></li>`).join("")}</ul>` : `<p class="pempty one">아직 공지가 없어요</p>`, moreLink(isDesk()?"#notice":"#board", "", "전체 보기"), ps.length?"":"slim");
 }
-function pService(){
-  const nx = nextService(); if(!nx) return panel("이번 주일", `<p class="pempty">앞으로 잡힌 예배가 없어요</p>`, sees("social")?moreLink("#schedule"):"");
-  const dd = dday(nx.date); const r = myRoles();
-  const fact = (k,v,mine) => `<div class="wf ${mine?"mine":""}"><dt>${k}${mine?`<em>나</em>`:""}</dt><dd class="${v?"":"none"}">${v||"미정"}</dd></div>`;
-  const blanks = r?.mc && sees("social") && r.blanks ? `<span class="wn">원고 ${missLabel(r.miss)}</span>` : "";
-  const acts = `${sees("social")?`<a class="btn pri" href="#script" data-act="openScript" ${blanks?`data-mode="edit"`:""} data-date="${nx.date}">${icon(blanks?"edit":"doc")}${blanks?"사회 원고 이어 쓰기":"사회 원고"}</a>`:""}${can("social")?`<button class="btn" type="button" data-act="editWeek" data-date="${nx.date}">배정 수정</button>`:""}${sees("social")?`<a class="btn ghost" href="#schedule">배정표</a>`:""}`;
-  return `<section class="worship" aria-label="다가오는 예배">
-    <div class="w-when"><p class="w-k">다가오는 예배</p><h2 class="tnum">${fmtKo(nx.date)} <small>${WD[parse(nx.date).getDay()]}요일</small></h2><p class="w-t"><b class="tnum">${dd===0?"오늘":`D-${dd}`}</b><span>${SVC_TIME}</span>${blanks}</p></div>
-    <dl class="w-facts">${fact("사회", esc(nx.mc||""), r?.mc)}${fact("대표기도", esc(nx.prayer||""), r?.pr)}${fact("본문", nx.book?esc(verseText(nx)):"")}${fact("헌금찬송", nx.hymn?`${esc(nx.hymn)}장`:"")}</dl>
-    ${acts?`<div class="w-acts">${acts}</div>`:""}</section>`;
-}
 // 이번 주일 내 역할 (사회·대표기도)과 사회 원고 노란 칸 수
 // 화면이 다시 그려진 뒤 그 칸에 커서 두기
 function focusLater(id, ms=180){ setTimeout(()=>{ const el=document.getElementById(id); if(!el) return; el.focus({preventScroll:true}); el.scrollIntoView({block:"center", behavior:"smooth"}); el.closest(".field")?.classList.add("hit"); setTimeout(()=>el.closest(".field")?.classList.remove("hit"),1600); }, ms); }
@@ -1269,7 +1260,7 @@ function pStatus(){
     const bal = all.length ? all[all.length-1].bal : 0;
     tabs.push(["lg","이번 달 장부", `<div class="plg"><div><span>수입</span><b class="in tnum">+${won(sumOf(mo,"in"))}</b></div><div><span>지출</span><b class="out tnum">−${won(sumOf(mo,"out"))}</b></div><div><span>잔액</span><b class="tnum">${won(bal)}</b></div></div>
       <ul class="plist">${mo.slice(-5).reverse().map(r=>`<li><div><span class="pd tnum">${pmd(r.date)}</span><span class="pt">${esc(r.memo||r.cat||"")}</span><span class="pd tnum ${r.type}">${r.type==="in"?"+":"−"}${won(r.amount)}</span></div></li>`).join("")}</ul>`]); }
-  if(sees("leaders")){ const sun = sundayOn(TODAY);
+  if(isLeader()){ const sun = sundayOn(TODAY);
     const rows = TEAMS.map(t=>{ const ms=teamMembers(t.id); const w=S.tweeks?.[sun+"_"+t.id]; const on = ms.filter(n=>["o","on"].includes(w?.att?.[n])).length; return {t, ms, on}; }).filter(x=>x.ms.length);
     tabs.push(["att","이번 주 출석", `<ul class="plist">${rows.map(({t,ms,on})=>`<li><div><span class="pt" style="--tc:${t.c}"><span class="team-dot"></span> ${t.name}</span><span class="pbar"><i style="width:${Math.round(on/ms.length*100)}%;background:${t.c}"></i></span><span class="pd tnum">${on}/${ms.length}</span></div></li>`).join("")}</ul>`]); }
   if(!tabs.length) return "";
@@ -1281,7 +1272,6 @@ function vPortal(){
   return `<div class="portal">
     <div class="portal-hi"><b>${esc(name||"러너스")}님</b>, 안녕하세요 <span>${TODAY.slice(0,4)}.${TODAY.slice(5,7)}.${TODAY.slice(8)} (${WD[parse(TODAY).getDay()]})</span></div>
     ${pStrip()}
-    ${pService()}
     ${S.posts.length ? `<div class="pg two-a">${S.posts.some(p=>p.pinned && isNew(p)) ? pNotice()+pTodo() : pTodo()+pNotice()}</div>`
       : `${pTodo()}<a class="pnote-line" href="${isDesk()?"#notice":"#board"}"><b>공지사항</b><span>아직 공지가 없어요</span>${icon("chev")}</a>`}
     <div class="pg two">${pCalendar()}${pStatus()}</div>
@@ -1478,8 +1468,8 @@ function vCommM(tab){
   if(tab==="notice") return `${head("공지사항", `${S.posts.length}개의 글`, `<button class="btn pri" type="button" data-act="newPost">${icon("edit")}글쓰기</button>`, "커뮤니티")}${seg}
     <div class="card list">${sortedPosts().map(postRow).join("") || `<div style="padding:8px">${empty("첫 글을 남겨 주세요","","wave",`<button class="btn pri" type="button" data-act="newPost">글쓰기</button>`)}</div>`}</div>`;
   const xs = [...S.requests].filter(r=>S.isAdmin || r.uid===S.user?.uid).sort((a,b)=>(tsOf(b)||0)-(tsOf(a)||0));
-  return `${head("요청게시판", xs.length?`${xs.length}건`:"", `<a class="btn pri" href="#requests">${icon("edit")}요청하기</a>`, "커뮤니티")}${seg}
-    <div class="card list">${xs.map(r=>reqRow(r, S.isAdmin)).join("") || `<div style="padding:8px">${empty("아직 요청이 없어요","","wave",`<a class="btn pri" href="#requests">요청하기</a>`)}</div>`}</div>`;
+  return `${head("요청게시판", xs.length?`${xs.length}건`:"", `<button class="btn pri" type="button" data-act="newReq">${icon("edit")}요청하기</button>`, "커뮤니티")}${seg}
+    <div class="card list">${xs.map(r=>reqRow(r, S.isAdmin)).join("") || `<div style="padding:8px">${empty("아직 요청이 없어요","","wave",`<button class="btn pri" type="button" data-act="newReq">요청하기</button>`)}</div>`}</div>`;
 }
 function vCalM(){
   if(!S.calYM){ const t=parse(TODAY); S.calYM={y:t.getFullYear(), m:t.getMonth()+1}; }
@@ -1520,7 +1510,7 @@ function vReqBoard(){ if(!isDesk()) return vCommM("req");
   const admin = S.isAdmin; const st = S.rbSt || "all";
   const xs = [...S.requests].filter(r=>admin || r.uid===S.user?.uid).filter(r=>st==="all" || (r.status||"open")===st).sort((a,b)=>(tsOf(b)||0)-(tsOf(a)||0));
   const pages = Math.max(1, Math.ceil(xs.length/BOARD_PER)); const pg = Math.min(S.rbPage||1, pages); const slice = xs.slice((pg-1)*BOARD_PER, pg*BOARD_PER);
-  return `<div class="dsec-h"><h2>${admin?"요청 목록":"내가 보낸 요청"}</h2><div class="dbtns"><a class="btn sm pri" href="#requests">${icon("edit")}요청하기</a></div></div>
+  return `<div class="dsec-h"><h2>${admin?"요청 목록":"내가 보낸 요청"}</h2><div class="dbtns"><button class="btn sm pri" type="button" data-act="newReq">${icon("edit")}요청하기</button></div></div>
     <div class="dfilter"><label><span>처리상태</span><div class="select-wrap"><select data-rb="st"><option value="all">전체</option>${Object.entries(REQ_ST).map(([k,[l]])=>`<option value="${k}" ${st===k?"selected":""}>${l}</option>`).join("")}</select>${icon("down")}</div></label></div>
     <div class="dtable-wrap"><table class="dtable"><thead><tr><th style="width:70px">순번</th><th style="width:110px">분류</th><th class="l">내용</th><th style="width:170px">화면</th><th style="width:110px">작성자</th><th style="width:110px">처리상태</th><th style="width:120px">등록일</th></tr></thead>
       <tbody>${slice.map((r,i)=>{ const [cl,cc]=REQ_CAT[r.cat]||REQ_CAT.etc; const [sl,sc]=REQ_ST[r.status||"open"]||REQ_ST.open; const t=tsOf(r);
@@ -2162,14 +2152,20 @@ function reqRow(r, admin){
       <span class="s">${admin?`${esc(first)}`:`${catChip(r).replace(/<[^>]+>/g,"")} · ${ago(tsOf(r))}${r.reply?" · 답변 있음":""}`}</span>
       ${admin?`<span class="s">${(REQ_CAT[r.cat]||REQ_CAT.etc)[0]} · ${r.where?esc(r.where)+" · ":""}${ago(tsOf(r))}${r.reply?" · 답변함":""}</span>`:""}</span>${icon("chev","chev")}</button>`;
 }
+const reqFields = () => `
+      <div class="field"><span class="lab" id="lab-cat">종류</span><div class="seg" role="group" aria-labelledby="lab-cat">${Object.entries(REQ_CAT).map(([k,[t]])=>`<button type="button" data-act="reqCat" data-v="${k}" aria-pressed="${S.reqCat===k}">${t}</button>`).join("")}</div></div>
+      <label class="field"><span>어떤 화면에서요? (선택)</span><input id="rq-where" maxlength="40" autocomplete="off" placeholder="예: 챙김부 · 전체 생일"></label>
+      <label class="field"><span>내용</span><textarea id="rq-text" rows="6" maxlength="2000" placeholder="불편했던 점, 고쳐 줬으면 하는 점, 있었으면 하는 기능을 자유롭게 적어 주세요"></textarea></label>`;
+// 어느 화면에서든 그 자리에서 바로 요청 쓰기
+function reqNewSheet(){
+  if(document.getElementById("rq-text")){ document.getElementById("rq-text").focus(); return; }
+  openSheet("요청하기", `<div class="fields">${reqFields()}</div>`, `<button class="btn pri block" type="button" data-act="sendReq">보내기</button>`);
+}
 function vRequests(){
   const admin = S.isAdmin; const tab = admin ? S.reqTab : "write";
   const mine = S.requests.filter(r=>r.uid===S.user?.uid);
   const sorted = list => [...list].sort((a,b)=>(tsOf(b)||new Date())-(tsOf(a)||new Date()));
-  const compose = `<div class="card fields">
-      <div class="field"><span class="lab" id="lab-cat">종류</span><div class="seg" role="group" aria-labelledby="lab-cat">${Object.entries(REQ_CAT).map(([k,[t]])=>`<button type="button" data-act="reqCat" data-v="${k}" aria-pressed="${S.reqCat===k}">${t}</button>`).join("")}</div></div>
-      <label class="field"><span>어떤 화면에서요? (선택)</span><input id="rq-where" maxlength="40" autocomplete="off" placeholder="예: 챙김부 · 전체 생일"></label>
-      <label class="field"><span>내용</span><textarea id="rq-text" rows="6" maxlength="2000" placeholder="불편했던 점, 고쳐 줬으면 하는 점, 있었으면 하는 기능을 자유롭게 적어 주세요"></textarea></label>
+  const compose = `<div class="card fields">${reqFields()}
       <div class="field"><button class="btn pri block" type="button" data-act="sendReq">${icon("upload")}관리자에게 보내기</button></div>
     </div>`;
   const myList = section("내가 보낸 요청", mine.length?`<div class="card list">${sorted(mine).map(r=>reqRow(r,false)).join("")}</div>`:`<div class="card"><p class="note" style="padding:16px">아직 보낸 요청이 없어요</p></div>`);
@@ -2403,7 +2399,7 @@ document.addEventListener("click", async e => {
   if(a==="deskDept"){ setDept(t.dataset.d); return; }
   if(a==="qScript"){ const nx=nextService(); if(nx) syncScript(nx.date); S.scriptTab="script"; location.hash="#script"; return; }
   if(a==="qLedger"){ location.hash="#ledger"; return; }
-  if(a==="qReq"){ location.hash="#requests"; return; }
+  if(a==="qReq" || a==="newReq"){ reqNewSheet(); return; }
   if(a==="pgGo"){ S[t.dataset.k]=+t.dataset.p; render(); document.querySelector(".dmain")?.scrollIntoView({block:"start"}); return; }
   if(a==="eReset"){ S.eF=null; S.ePage=1; render(); return; }
   if(a==="eCsv"){ const xs=eappRows(); downloadCsv(`지출결의_${TODAY}.csv`, [["문서번호","제목","지출처","참여자","금액","지출일","작성자","결재상태","결재자","상세내역"], ...xs.map(e=>[e._no, e.title, e.place, e.people, e.amount, e.date, e.name, ST_TXT[expStatus(e)], e.reviewedBy||e.checkedBy||"", e.detail||""])]); toast("엑셀(CSV) 파일을 받았어요"); return; }
@@ -2435,7 +2431,7 @@ document.addEventListener("click", async e => {
   if(a==="sendReq"){ const text=document.getElementById("rq-text")?.value.trim(); if(!text){ toast("내용을 적어 주세요"); return; }
     const ref = S.db.collection("requests").doc(); t.disabled=true;
     const body = { uid:S.user.uid, name:myName(), email:S.user.email||"", cat:S.reqCat, where:val("rq-where"), text, status:"open", reply:"", notified:false, createdAt:FB.m.serverTimestamp() };
-    if(await write(()=>ref.set(body), "보냈어요. 고마워요!")){ document.getElementById("rq-text").value=""; document.getElementById("rq-where").value=""; }
+    if(await write(()=>ref.set(body), "보냈어요. 고마워요!")){ document.getElementById("rq-text").value=""; document.getElementById("rq-where").value=""; if(t.closest(".sheet")) closeSheet(); }
     t.disabled=false; }
   if(a==="saveReq"){ const st=document.querySelector('[data-act="reqSt"][aria-pressed="true"]')?.dataset.v||"open";
     if(await write(()=>S.db.doc("requests/"+t.dataset.id).update({status:st, reply:val("rq-reply"), updatedAt:FB.m.serverTimestamp()}), "저장했어요")) closeSheet(); }
