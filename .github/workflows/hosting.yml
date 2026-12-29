@@ -2,7 +2,7 @@ name: 앱 화면 배포 (anam1-runners.web.app)
 on:
   push:
     branches: [main]
-    paths: ["*.html", "*.js", "*.css", "*.webmanifest", "icons/**", "img/**", "data/**", "firebase.json", ".github/workflows/hosting.yml"]
+    paths: ["*.html", "*.js", "*.css", "*.webmanifest", "icons/**", "img/**", "fonts/**", "data/**", "firebase.json", ".github/workflows/hosting.yml"]
   workflow_dispatch:
 concurrency: { group: hosting-deploy, cancel-in-progress: false }
 jobs:
@@ -21,7 +21,7 @@ jobs:
         run: |
           mkdir _site
           cp index.html privacy.html app.js style.css sw.js firebase-config.js manifest.webmanifest _site/
-          cp -r icons img data _site/
+          cp -r icons img fonts data _site/
           ls -R _site | head -40
       - name: 주소(사이트) 만들기 — 이미 있으면 넘어가요
         run: |

@@ -20,7 +20,7 @@ const DEFAULT_TOPICS = `1. 지난 주 주신 말씀에 대한 감사
 
 (관리자가 더보기 → 기도제목에서 실제 기도제목을 적어 두면 이 내용 대신 보여요)`;
 
-const APP_VERSION = "11.21-1";   // 더보기 맨 아래에 보여서, 휴대폰이 최신 버전인지 확인할 수 있어요
+const APP_VERSION = "12.29-1";   // 더보기 맨 아래에 보여서, 휴대폰이 최신 버전인지 확인할 수 있어요
 const store = { get:k=>{ try{ return localStorage.getItem(k); }catch{ return null; } }, set:(k,v)=>{ try{ v==null?localStorage.removeItem(k):localStorage.setItem(k,v); }catch{} } };
 // 알림 종류: 기본 요일(0=일 … 6=토)과 시각(시). 각자 앱에서 바꿀 수 있어요.
 const ALERTS = [
@@ -101,6 +101,7 @@ const ICON = {
   up:'<path d="m6 15 6-6 6 6"/>',
   shield:'<path d="M12 3.5 5 6v5.5c0 4.3 3 7.7 7 9 4-1.3 7-4.7 7-9V6z"/><path d="m9 12 2 2 4-4"/>',
   receipt:'<path d="M6 3.5h12a1 1 0 0 1 1 1V21l-2.5-1.6L14 21l-2-1.6L10 21l-2.5-1.6L5 21V4.5a1 1 0 0 1 1-1z"/><path d="M8.5 8h7M8.5 11.5h7M8.5 15h4"/>',
+  home:'<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
   print:'<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v6H7z"/>',
   image:'<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5-5 4 4 2.5-2.5L20 19"/>', x:'<path d="M18 6 6 18M6 6l12 12"/>',
   copy:'<rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
@@ -170,7 +171,7 @@ const isDark = () => document.documentElement.dataset.theme==="dark";
 function setTheme(dark){
   if(dark) document.documentElement.dataset.theme="dark"; else delete document.documentElement.dataset.theme;
   try{ localStorage.setItem("runners-theme", dark?"dark":"light"); }catch{}
-  document.getElementById("theme-color").content = dark ? "#132B55" : "#FFFFFF";
+  document.getElementById("theme-color").content = dark ? "#0E131C" : "#FFFFFF";
   syncThemeButtons();
 }
 function syncThemeButtons(){
@@ -962,9 +963,9 @@ function openDrawer(){
     <nav class="drawer" id="drawer" aria-label="메뉴">
       <div class="drawer-h"><span class="brand-sm"><img src="icons/icon-192.png" alt="" width="28" height="28">러너스<a class="ubf-link" href="http://anamubf.org/" target="_blank" rel="noopener" aria-label="안암UBF 홈페이지 (새 창)"><span>안암UBF</span>${icon("ext")}</a></span>
         <button class="btn icon sm" type="button" data-act="closeDrawer" aria-label="메뉴 닫기">${icon("x")}</button></div>
-      ${link("portal","grid","#22438E","포털")}
+      ${link("portal","home","#22438E","홈")}
       <p class="drawer-label">전자결재</p>${link("eapp","receipt","#E85D8A","지출결의")}
-      <p class="drawer-label">일정관리</p>${link("cal","dash","#2F78D0","안암일정")}
+      <p class="drawer-label">일정관리</p>${link("cal","grid","#2F78D0","안암일정")}
       ${depts.length?`<p class="drawer-label">부서관리</p><div class="dept-list">${depts.map(item).join("")}</div>`:""}
       <p class="drawer-label">커뮤니티</p>${link("notice","doc","#F0A020","공지사항")}${S.isAdmin?link("reqboard","edit","#14A3A0","요청게시판"):""}
       <div class="drawer-sep"></div>
@@ -1156,22 +1157,23 @@ const WD = ["일","월","화","수","목","금","토"];
 const weekOn = d => allWeeks().find(w=>w.date===d);   // 그날 일정이 있을 때만 (없으면 undefined)
 const isNew = x => { const t=tsOf(x); return t && Date.now()-t < 864e5; };
 function panel(title, body, more="", cls=""){ return `<section class="pnl ${cls}"><header class="pnl-h"><h2>${title}</h2>${more}</header><div class="pnl-b">${body}</div></section>`; }
-const moreLink = (href, act="", label="더보기") => `<a class="pnl-more" href="${href}" ${act}>${label} ${icon("plus")}</a>`;
+const moreLink = (href, act="", label="더보기") => `<a class="pnl-more" href="${href}" ${act}>${label}${icon("chev")}</a>`;
 function pNotice(){
   const ps = [...S.posts].sort((a,b)=>(b.pinned?1:0)-(a.pinned?1:0) || (tsOf(b)||0)-(tsOf(a)||0)).slice(0,8);
   return panel("공지사항", ps.length ? `<ul class="plist">${ps.map(p=>`<li><button type="button" data-act="openPost" data-id="${p.id}">
       ${p.pinned?`<span class="ptag">공지</span>`:`<span class="pdot"></span>`}<span class="pt">${esc(p.title||"")}</span>${p.commentCount?`<span class="pc">[${p.commentCount}]</span>`:""}${isNew(p)?`<span class="pnew">N</span>`:""}
-      <span class="pd">${pmd(new Date(tsOf(p)||Date.now()+0).toISOString().slice(0,10))}</span></button></li>`).join("")}</ul>` : `<p class="pempty one">아직 공지가 없어요</p>`, moreLink(isDesk()?"#notice":"#board", "", "공지 전체 보기"), ps.length?"":"slim");
+      <span class="pd">${pmd(new Date(tsOf(p)||Date.now()+0).toISOString().slice(0,10))}</span></button></li>`).join("")}</ul>` : `<p class="pempty one">아직 공지가 없어요</p>`, moreLink(isDesk()?"#notice":"#board", "", "전체 보기"), ps.length?"":"slim");
 }
 function pService(){
-  const nx = nextService(); if(!nx) return panel("이번 주일", `<p class="pempty">앞으로 잡힌 예배가 없어요</p>`, moreLink("#schedule"));
-  const dd = dday(nx.date); const row = (k,v) => `<div class="kv"><span>${k}</span><b class="${v?"":"none"}">${v||"미정"}</b></div>`;
-  return panel("다가오는 예배", `<div class="psvc-top"><b>${fmtKo(nx.date)} (${WD[parse(nx.date).getDay()]}) <small class="psvc-time">${SVC_TIME}</small></b><span class="chip ${dd<=3?"warn":"acc"} plain tnum">${dd===0?"오늘":`D-${dd}`}</span></div>
-    ${(()=>{ const r=myRoles(); if(!r) return ""; const roles=[r.mc?"사회":"", r.pr?"대표기도":""].filter(Boolean).join("·");
-      return `<div class="psvc-me">${icon("check")}<span>이번 주 <b>${roles}</b> 차례예요${r.mc&&sees("social")?` · 원고 ${r.blanks?`<b class="warn-t">${missLabel(r.miss)}</b>`:"준비 끝"}`:""}</span></div>`; })()}
-    ${row("사회", esc(nx.mc||""))}${row("대표기도", esc(nx.prayer||""))}${row("본문", nx.book?esc(verseText(nx)):"")}${row("헌금찬송", nx.hymn?`${esc(nx.hymn)}장`:"")}
-    <div class="psvc-act">${sees("social")?`${myRoles()?.mc?`<a class="btn sm pri" href="#script" data-act="openScript" data-mode="edit" data-date="${nx.date}">${icon("edit")}사회 원고 이어 쓰기</a><a class="btn sm" href="#script" data-act="openScript" data-date="${nx.date}">${icon("doc")}원고 보기</a>`:`<a class="btn sm pri" href="#script" data-act="openScript" data-date="${nx.date}">${icon("doc")}사회 원고</a>`}`:""}${can("social")?`<button class="btn sm" type="button" data-act="editWeek" data-date="${nx.date}">${icon("edit")}배정 수정</button>`:""}</div>`,
-    sees("social") ? `<a class="pnl-more" href="#schedule">주일 배정표 ${icon("plus")}</a>` : "");
+  const nx = nextService(); if(!nx) return panel("이번 주일", `<p class="pempty">앞으로 잡힌 예배가 없어요</p>`, sees("social")?moreLink("#schedule"):"");
+  const dd = dday(nx.date); const r = myRoles();
+  const fact = (k,v,mine) => `<div class="wf ${mine?"mine":""}"><dt>${k}${mine?`<em>나</em>`:""}</dt><dd class="${v?"":"none"}">${v||"미정"}</dd></div>`;
+  const blanks = r?.mc && sees("social") && r.blanks ? `<span class="wn">원고 ${missLabel(r.miss)}</span>` : "";
+  const acts = `${sees("social")?`<a class="btn pri" href="#script" data-act="openScript" ${blanks?`data-mode="edit"`:""} data-date="${nx.date}">${icon(blanks?"edit":"doc")}${blanks?"사회 원고 이어 쓰기":"사회 원고"}</a>`:""}${can("social")?`<button class="btn" type="button" data-act="editWeek" data-date="${nx.date}">배정 수정</button>`:""}${sees("social")?`<a class="btn ghost" href="#schedule">배정표</a>`:""}`;
+  return `<section class="worship" aria-label="다가오는 예배">
+    <div class="w-when"><p class="w-k">다가오는 예배</p><h2 class="tnum">${fmtKo(nx.date)} <small>${WD[parse(nx.date).getDay()]}요일</small></h2><p class="w-t"><b class="tnum">${dd===0?"오늘":`D-${dd}`}</b><span>${SVC_TIME}</span>${blanks}</p></div>
+    <dl class="w-facts">${fact("사회", esc(nx.mc||""), r?.mc)}${fact("대표기도", esc(nx.prayer||""), r?.pr)}${fact("본문", nx.book?esc(verseText(nx)):"")}${fact("헌금찬송", nx.hymn?`${esc(nx.hymn)}장`:"")}</dl>
+    ${acts?`<div class="w-acts">${acts}</div>`:""}</section>`;
 }
 // 이번 주일 내 역할 (사회·대표기도)과 사회 원고 노란 칸 수
 // 화면이 다시 그려진 뒤 그 칸에 커서 두기
@@ -1216,7 +1218,7 @@ function pStrip(){
   const bd = (sees("care")||S.births.length) ? births().filter(b=>b.dd===0).sort((a,b)=>a.name.localeCompare(b.name,"ko")) : [];
   if(!bd.length) return "";
   const n = bd.length; const cur = (S.tkIdx||0) % n;
-  return `<div class="pstrip" role="status" aria-label="오늘 생일: ${esc(bd.map(honor).join(", "))}"><span class="pstrip-dot"></span><span class="pst-l">🎂 오늘 생일</span>${n>1?`<span class="pst-n tnum" aria-hidden="true">${n}명</span>`:""}
+  return `<div class="pstrip" role="status" aria-label="오늘 생일: ${esc(bd.map(honor).join(", "))}"><span class="pst-l">${icon("cake")}오늘 생일</span>${n>1?`<span class="pst-n tnum" aria-hidden="true">${n}명</span>`:""}
     <div class="ticker" aria-hidden="true">${bd.map((b,i)=>`<div class="tk-item ${i===cur?"on":""}"><b>${esc(b.name)}</b> ${esc((HONOR[b.role]||"님").replace(/^님$/,"님"))} 생일을 축하해요!</div>`).join("")}</div></div>`;
 }
 // 생일 줄 넘기기 (화면이 다시 그려져도 순서를 이어 가요)
@@ -1253,9 +1255,9 @@ function pCalendar(){
       ${cells.map(d=>{ const dt=parse(d); const out=dt.getMonth()+1!==m; return `<button type="button" class="pday ${out?"out":""} ${d===TODAY?"today":""} ${d===sel?"sel":""} ${dt.getDay()===0?"sun":dt.getDay()===6?"sat":""}" data-act="pcDay" data-d="${d}" aria-label="${dayLabel(d)}"><span>${dt.getDate()}</span>${missMark(d)}<span class="dts">${dots(d)}</span></button>`; }).join("")}</div>
     <div class="pcal-legend"><span><i class="dt svc"></i>러너스예배</span><span><i class="dt ev"></i>통합예배</span><span><i class="dt evt"></i>일정</span><span><i class="dt warn"></i>기도 미정</span>${sees("care")||S.births.length?`<span><i class="dt bd"></i>생일</span>`:""}${sees("care")?`<span><i class="dt army"></i>군복무</span>`:""}${sees("finance")?`<span><i class="dt lg"></i>장부</span>`:""}</div></div>`;
   const it = dayItems(sel); const sd = parse(sel);
-  const list = `<div class="pday-list"><h3><b class="tnum">${sel.slice(0,4)}.${pad(sd.getMonth()+1)}.${pad(sd.getDate())}</b> (${WD[sd.getDay()]}) 일정안내</h3>
+  const list = `<div class="pday-list"><h3><b class="tnum">${sel.slice(0,4)}.${pad(sd.getMonth()+1)}.${pad(sd.getDate())}</b> (${WD[sd.getDay()]}) </h3>
     ${it.length ? `<ul>${it.map(([k,l,v])=>`<li><span class="ptag k-${k}">${l}</span><span>${v}</span></li>`).join("")}</ul>` : `<p class="pempty">등록된 일정이 없어요</p>`}</div>`;
-  return panel("달력", `<div class="pcal-wrap">${cal}${list}</div>`, `<a class="pnl-more" href="#cal">전체 달력 ${icon("plus")}</a>`, "cal");
+  return panel("달력", `<div class="pcal-wrap">${cal}${list}</div>`, `<a class="pnl-more" href="#cal">전체 달력${icon("chev")}</a>`, "cal");
 }
 function pStatus(){
   const tabs = [];
@@ -1278,9 +1280,10 @@ function vPortal(){
   const name = firstName(myName());
   return `<div class="portal">
     <div class="portal-hi"><b>${esc(name||"러너스")}님</b>, 안녕하세요 <span>${TODAY.slice(0,4)}.${TODAY.slice(5,7)}.${TODAY.slice(8)} (${WD[parse(TODAY).getDay()]})</span></div>
-    ${!S.posts.length ? `<div class="pg two-a">${pService()}${pTodo()}</div><a class="pnote-line" href="${isDesk()?"#notice":"#board"}"><b>공지사항</b><span>아직 공지가 없어요</span>${icon("chev")}</a>`
-      : `<div class="pg">${S.posts.some(p=>p.pinned && isNew(p)) ? pNotice()+pService()+pTodo() : pService()+pTodo()+pNotice()}</div>`}
     ${pStrip()}
+    ${pService()}
+    ${S.posts.length ? `<div class="pg two-a">${S.posts.some(p=>p.pinned && isNew(p)) ? pNotice()+pTodo() : pTodo()+pNotice()}</div>`
+      : `${pTodo()}<a class="pnote-line" href="${isDesk()?"#notice":"#board"}"><b>공지사항</b><span>아직 공지가 없어요</span>${icon("chev")}</a>`}
     <div class="pg two">${pCalendar()}${pStatus()}</div>
   </div>`;
 }
@@ -1348,7 +1351,7 @@ function deskLayout(r, html){
   // 화면 안에 자기 제목이 있는 곳은 위치 표시만
   const showHead = sid!=="dept" && sid!=="my" && !["requests","expReview","expense","expCheck"].includes(r);
   return `<div class="dlayout"><aside class="dside"><div class="dside-h">${sec.t}</div><nav>${side}</nav></aside>
-    <div class="dmain"><div class="dhead ${showHead?"":"slim"}">${showHead?`<h1>${title}</h1>`:""}<div class="crumb"><a href="#portal" aria-label="포털">${icon("grid")}</a> › ${sec.t} › <b>${title}</b></div></div>${html}</div></div>`;
+    <div class="dmain"><div class="dhead ${showHead?"":"slim"}">${showHead?`<h1>${title}</h1>`:""}<div class="crumb"><a href="#portal" aria-label="홈으로">홈</a><i>/</i>${sec.t}<i>/</i><b>${title}</b></div></div>${html}</div></div>`;
 }
 
 /* ---------- PC: 전자결재 · 지출결의 문서함 ---------- */
@@ -1402,7 +1405,7 @@ function downloadCsv(name, rows){
 
 /* ---------- PC: 일정관리 · 안암일정 (큰 달력) ---------- */
 // 등록 일정: 운영자(어느 부서든)와 관리자가 등록, 승인된 멤버 모두 봐요
-const EV_CAT = { meet:["모임","#2F78D0"], event:["행사","#7A5CE0"], edu:["교육","#14A3A0"], etc:["기타","#6A7A95"] };
+const EV_CAT = { meet:["모임","var(--c-evt)"], event:["행사","var(--c-evt)"], edu:["교육","var(--c-evt)"], etc:["기타","var(--c-evt)"] };
 const canAddEvent = () => S.isAdmin || editOf(S.member).length > 0;
 const canEditEvent = ev => S.isAdmin || ev.by === S.user?.uid;
 const eventsOn = d => S.events.filter(ev=>ev.date && d >= ev.date && d <= (ev.end || ev.date)).sort((a,b)=>(a.time||"99").localeCompare(b.time||"99"));
@@ -1507,8 +1510,8 @@ function vNotice(){ if(!isDesk()) return vCommM("notice");
   return `<div class="dsec-h"><h2>공지사항 목록</h2><div class="dbtns"><button class="btn sm pri" type="button" data-act="newPost">${icon("edit")}글쓰기</button></div></div>
     <div class="dfilter"><label class="wide"><span>검색어</span><input id="n-q" class="keep-val" placeholder="제목·작성자" value="${esc(S.nQ||"")}" autocomplete="off"></label></div>
     <div class="dtable-wrap"><table class="dtable"><thead><tr><th style="width:80px">순번</th><th class="l">제목</th><th style="width:90px">댓글</th><th style="width:120px">작성자</th><th style="width:150px">등록일</th></tr></thead>
-      <tbody>${slice.map(p=>{ const no = p.pinned ? `<span class="pin-ic" aria-label="공지">📢</span>` : n--; const t = tsOf(p);
-        return `<tr data-act="openPost" data-id="${p.id}" tabindex="0" class="${p.pinned?"pinned":""}"><td class="tnum">${no}</td><td class="l"><span class="dt-t">${p.pinned?"[공지] ":""}${esc(p.title||"")}</span>${isNew(p)?`<span class="pnew">N</span>`:""}</td>
+      <tbody>${slice.map(p=>{ const no = p.pinned ? `<span class="ptag">공지</span>` : n--; const t = tsOf(p);
+        return `<tr data-act="openPost" data-id="${p.id}" tabindex="0" class="${p.pinned?"pinned":""}"><td class="tnum">${no}</td><td class="l"><span class="dt-t">${esc(p.title||"")}</span>${isNew(p)?`<span class="pnew">N</span>`:""}</td>
           <td class="tnum">${p.commentCount||0}</td><td>${esc(p.name||"")}</td><td class="tnum">${t?`${iso(new Date(t))} ${pad(new Date(t).getHours())}:${pad(new Date(t).getMinutes())}`:""}</td></tr>`; }).join("")
         || `<tr><td colspan="5" class="dt-empty">아직 글이 없어요 · 모임 소식이나 안내를 러너스 모두에게 알리는 곳이에요 <button class="btn sm pri" type="button" data-act="newPost">첫 글 쓰기</button></td></tr>`}</tbody></table></div>
     ${pager(pg, pages, "nPage")}`;
@@ -1534,7 +1537,7 @@ function renderQuick(){
   if(sees("finance")) items.push(["qLedger","wallet","장부"]);
   items.push(["notify","bell","알림 설정"]);
   const key = items.map(x=>x[0]).join(); if(q.dataset.key===key) return; q.dataset.key = key;
-  q.innerHTML = `<b class="q-h">QUICK</b>${items.map(([a,i,l])=>`<button type="button" data-act="${a}" aria-label="${l}">${icon(i)}<span>${l}</span></button>`).join("")}<button type="button" class="q-top" data-act="qTop" aria-label="맨 위로">${icon("up")}</button>`;
+  q.innerHTML = `<b class="q-h">바로가기</b>${items.map(([a,i,l])=>`<button type="button" data-act="${a}" aria-label="${l}">${icon(i)}<span>${l}</span></button>`).join("")}<button type="button" class="q-top" data-act="qTop" aria-label="맨 위로">${icon("up")}</button>`;
 }
 
 /* ---------- 멤버 홈 (러너스) ---------- */
@@ -1769,14 +1772,24 @@ function rejectSheet(id){
     `<button class="btn danger block" type="button" data-act="doRejectExp" data-id="${id}">반려</button>`);
 }
 // PC: 창 대신 페이지 안에 결재 문서 양식으로
+// 새 결의서: 쓰던 글을 이 기기에 남겨 두었다가 다시 열면 이어서 (서명·사진은 남기지 않아요)
+const EXP_KEEP = ["title","place","people","amt","detail","date","payee"];
+const expKeepKey = () => "runners-exp-draft-" + (S.user?.uid||"");
+function expKept(){ try{ const d=JSON.parse(store.get(expKeepKey())||"null"); return d && (d.title||d.place||d.people||d.amt||d.detail) ? d : null; }catch{ return null; } }
+function keepExp(){ if(S.expDraft?.id) return; const o={}; EXP_KEEP.forEach(k=>o[k]=document.getElementById("ex-"+k)?.value||""); store.set(expKeepKey(), JSON.stringify(o)); }
+function restoreExp(){ if(S.expDraft?.id) return; const d=expKept(); if(!d || !document.getElementById("ex-title")) return;
+  EXP_KEEP.forEach(k=>{ const el=document.getElementById("ex-"+k); if(el && d[k]) el.value=d[k]; });
+  document.getElementById("ex-detail")?.dispatchEvent(new Event("input",{bubbles:true})); document.getElementById("ex-amt")?.dispatchEvent(new Event("input",{bubbles:true}));
+  const w=document.getElementById("ex-kept"); if(w) w.hidden=false; }
+const keptBar = `<div class="kept" id="ex-kept" hidden><span>쓰던 내용을 불러왔어요</span><button class="btn sm" type="button" data-act="expFresh">새로 쓰기</button></div>`;
 function vExpForm(){
   const id = S.expFormId; const e = id ? S.expenses.find(x=>x.id===id) : null;
   if(id && !e) return `<div class="card">${empty("지워졌거나 없는 지출결의서예요","","pray",`<a class="btn" href="#eapp">목록으로</a>`)}</div>`;
   S.expDraft = { id:e?.id||null, sign:e?.sign||"", files: e ? S.expFiles.map(f=>({data:f.data})) : [], oldFiles: e?.files||0 };
-  requestAnimationFrame(bindSig);
+  requestAnimationFrame(()=>{ bindSig(); restoreExp(); });
   const row = (label, body, req=false, cls="") => `<tr class="${cls}"><th>${req?`<i class="req">*</i>`:""}${label}</th><td colspan="3">${body}</td></tr>`;
   return `<div class="dsec-h"><h2>지출결의서 (일반)</h2><div class="dbtns"><a class="btn sm" href="#eapp">${icon("menu")}목록</a></div></div>
-    <p class="exp-flow top"><i class="req">*</i> 표시는 꼭 적어야 해요 · 제출하면 <b>총무부 운영자</b>가 검토하고, 승인되면 장부에 자동으로 기록돼요 (장부에 따로 적지 마세요)</p>
+    <p class="exp-flow top"><i class="req">*</i> 표시는 꼭 적어야 해요 · 제출하면 <b>총무부 운영자</b>가 검토하고, 승인되면 장부에 자동으로 기록돼요 (장부에 따로 적지 마세요)</p>${keptBar}
     <form class="dform" id="exp-form" data-id="${id||""}" onsubmit="return false">
     <table class="dform-t"><colgroup><col style="width:150px"><col><col style="width:150px"><col></colgroup><tbody>
       <tr><th>기안자</th><td>${esc(myName()||"")}</td><th>기안일자</th><td class="tnum">${e&&tsOf(e)?iso(new Date(tsOf(e))):TODAY.replace(/-/g,".")}</td></tr>
@@ -1796,7 +1809,7 @@ function expSheet(id){
   const e = id ? S.expenses.find(x=>x.id===id) : null;
   const d = S.expDraft = { id:e?.id||null, sign:e?.sign||"", files: e ? S.expFiles.map(f=>({data:f.data})) : [], oldFiles: e?.files||0 };
   openSheet(e?"지출결의서 고치기":"지출결의서 작성", `<div class="fields exp-form">
-    <p class="exp-flow top"><i class="req">*</i> 표시는 꼭 적어야 해요 · 제출하면 <b>총무부 운영자</b>가 검토하고, 승인되면 장부에 자동으로 기록돼요 (장부에 따로 적지 마세요)</p>
+    <p class="exp-flow top"><i class="req">*</i> 표시는 꼭 적어야 해요 · 제출하면 <b>총무부 운영자</b>가 검토하고, 승인되면 장부에 자동으로 기록돼요 (장부에 따로 적지 마세요)</p>${keptBar}
     <label class="field"><span>지출명 <i class="req">*</i></span><input id="ex-title" maxlength="80" autocomplete="off" placeholder="예: 11월 새가족 환영 식사" value="${esc(e?.title||"")}"></label>
     <label class="field"><span>지출처</span><input id="ex-place" maxlength="80" autocomplete="off" placeholder="예: 안암동 ○○식당" value="${esc(e?.place||"")}"></label>
     <div class="field"><span class="lab">지출사유 <small>(금액 <i class="req">*</i>)</small></span>
@@ -1812,7 +1825,7 @@ function expSheet(id){
         <button class="btn sm" type="button" data-act="sigClear">서명 다시 쓰기</button></div></div>
     <div class="field"><span class="lab">영수증 첨부 <small>(사진 ${EXP_MAX}장까지 · 자동으로 줄여 저장)</small></span><div class="exp-thumbs" id="ex-thumbs">${expThumbs()}</div></div>
   </div>`, `<button class="btn pri block" type="button" data-act="saveExp">${e?"저장":"제출"}</button>`);
-  requestAnimationFrame(bindSig);
+  requestAnimationFrame(()=>{ bindSig(); restoreExp(); });
 }
 function expThumbs(){
   const f = S.expDraft?.files||[];
@@ -2318,6 +2331,8 @@ document.addEventListener("click", async e => {
   if(a==="openExp"){ S.expSel=t.dataset.id; watchExpFiles(S.expSel); const h = S.dept==="finance" ? "#expCheck" : "#expense";
     if(location.hash===h){ closeSheet(); window.scrollTo(0,0); render(); } else location.hash=h; return; }
   if(a==="erF"){ S.erF=t.dataset.v; render(); return; }
+  if(a==="expFresh"){ store.set(expKeepKey(), null); EXP_KEEP.forEach(k=>{ const el=document.getElementById("ex-"+k); if(el) el.value = k==="date" ? TODAY : k==="payee" ? myName() : ""; });
+    document.getElementById("ex-ko").textContent=""; document.getElementById("ex-sum").textContent=""; document.getElementById("ex-kept").hidden=true; document.getElementById("ex-title")?.focus(); return; }
   if(a==="editExp"){ if(isDesk()){ S.expFormId=t.dataset.id; location.hash="#expForm"; return; } expSheet(t.dataset.id); return; }
   if(a==="printExp"){ const e=S.expenses.find(x=>x.id===t.dataset.id); if(e) printExp(e); return; }
   if(a==="sigClear"){ if(sig){ sig.x.save(); sig.x.setTransform(1,0,0,1,0,0); sig.x.clearRect(0,0,sig.c.width,sig.c.height); sig.x.restore(); sig.has=false; sig.dirty=true; sig.c.parentElement.classList.remove("has"); } return; }
@@ -2335,6 +2350,7 @@ document.addEventListener("click", async e => {
       for(let i=d.files.length;i<d.oldFiles;i++) await S.db.doc(`expenses/${id}/files/${i}`).delete();
     }, d.id?(expStatus(S.expenses.find(x=>x.id===d.id))==="rejected"?"고쳐서 다시 냈어요":"고쳤어요"):"지출결의서를 냈어요");
     if(!ok){ t.disabled=false; return; }
+    if(!d.id) store.set(expKeepKey(), null);
     closeSheet(); S.expSel=id; watchExpFiles(id); if(!FB) S.expFiles=d.files.map((f,i)=>({id:String(i),...f}));
     { const h = S.dept==="finance" ? "#expCheck" : "#expense"; if(location.hash===h) render(); else location.hash=h; } return; }
   if(a==="delExp"){ const e=S.expenses.find(x=>x.id===t.dataset.id); if(!e || !expEditable(e) || S.dept==="finance") return;
@@ -2346,14 +2362,25 @@ document.addEventListener("click", async e => {
   if(a==="doRejectExp"){ const reason=val("ex-reason"); if(!reason){ toast("반려 사유를 적어 주세요"); document.getElementById("ex-reason")?.focus(); return; }
     if(await write(()=>S.db.doc("expenses/"+t.dataset.id).update({status:"rejected", rejectReason:reason, reviewedBy:myName(), reviewedAt:FB?FB.m.serverTimestamp():new Date(), resultNotified:false}), "반려했어요")) closeSheet(); return; }
   if(a==="approveExp"){ const e=S.expenses.find(x=>x.id===t.dataset.id); if(!e) return; t.disabled=true;
-    const ok = await write(async()=>{ const ref=S.db.collection("ledger").doc();
-      await ref.set({date:e.date, type:"out", cat:"지출결의", memo:(e.title||"").slice(0,80), amount:e.amount, who:e.payee||e.name||"", expId:e.id, by:S.user.uid, createdAt:FB?FB.m.serverTimestamp():new Date()});
-      await S.db.doc("expenses/"+e.id).update({status:"approved", rejectReason:"", reviewedBy:myName(), reviewedAt:FB?FB.m.serverTimestamp():new Date(), ledgerId:ref.id, resultNotified:false}); },
-      `승인했어요 · 장부에 지출 ${won(e.amount)}원을 적었어요`);
+    // 다른 운영자가 먼저 처리했으면 장부에 또 적지 않아요 (서버의 지금 상태를 확인하고 결의서·장부를 한 번에 저장)
+    let done = false;
+    const ok = await write(()=>{ done=false; return FB.m.runTransaction(FB.fs, async tx=>{
+      const er=FB.m.doc(FB.fs,"expenses",e.id), snap=await tx.get(er); const now=snap.exists()?snap.data():null;
+      if(!now || expStatus(now)!=="submitted"){ done=true; return; }
+      const lr=FB.m.doc(FB.m.collection(FB.fs,"ledger"));
+      tx.set(lr, {date:now.date, type:"out", cat:"지출결의", memo:(now.title||"").slice(0,80), amount:now.amount, who:now.payee||now.name||"", expId:e.id, by:S.user.uid, createdAt:FB.m.serverTimestamp()});
+      tx.update(er, {status:"approved", rejectReason:"", reviewedBy:myName(), reviewedAt:FB.m.serverTimestamp(), ledgerId:lr.id, resultNotified:false}); }); });
+    if(ok) toast(done ? "이미 처리된 결의서예요" : `승인했어요 · 장부에 지출 ${won(e.amount)}원을 적었어요`);
     if(!ok) t.disabled=false; return; }
   if(a==="unapproveExp"){ const e=S.expenses.find(x=>x.id===t.dataset.id); if(!e) return;
     if(t.dataset.confirm!=="1"){ t.dataset.confirm="1"; t.textContent="장부 기록도 지워요. 한 번 더"; t.classList.add("solid"); setTimeout(()=>{ if(document.contains(t)){ t.dataset.confirm=""; t.textContent="승인 취소"; t.classList.remove("solid"); } }, 3000); return; }
-    await write(async()=>{ if(e.ledgerId) await S.db.doc("ledger/"+e.ledgerId).delete(); await S.db.doc("expenses/"+e.id).update({status:"submitted", ledgerId:"", reviewedBy:"", reviewedAt:FB?FB.m.serverTimestamp():new Date()}); }, "승인을 취소했어요"); return; }
+    let done = false;
+    if(await write(()=>{ done=false; return FB.m.runTransaction(FB.fs, async tx=>{
+      const er=FB.m.doc(FB.fs,"expenses",e.id), snap=await tx.get(er); const now=snap.exists()?snap.data():null;
+      if(!now || expStatus(now)!=="approved"){ done=true; return; }
+      if(now.ledgerId) tx.delete(FB.m.doc(FB.fs,"ledger",now.ledgerId));
+      tx.update(er, {status:"submitted", ledgerId:"", reviewedBy:"", reviewedAt:FB.m.serverTimestamp()}); }); })) toast(done ? "이미 처리된 결의서예요" : "승인을 취소했어요");
+    return; }
   if(a==="goLedgerOf"){ const [yy,mm]=(t.dataset.date||TODAY).split("-").map(Number); S.lgYM={y:yy,m:mm}; return; }
   if(a==="editSoldier"){ if(!can("care")) return; soldierSheet(t.dataset.id); return; }
   if(a==="soBranch"){ t.parentElement.querySelectorAll("button").forEach(b=>{ b.setAttribute("aria-pressed", String(b===t)); b.setAttribute("aria-checked", String(b===t)); }); syncSoldierCalc(); return; }
@@ -2436,6 +2463,7 @@ document.addEventListener("click", async e => {
   if(a==="saveWeek"){
     const date=t.dataset.date; const k=val("w-kind"); const ev = k==="__other"?val("w-other"):k;
     if(k==="__other"&&!ev){ toast("행사 이름을 적어 주세요"); return; }
+    if(!ev && val("w-mc") && val("w-mc")===val("w-prayer") && t.dataset.confirm!=="1"){ t.dataset.confirm="1"; t.textContent="같은 사람이에요. 그대로 저장"; toast("사회와 대표기도가 같은 사람이에요"); setTimeout(()=>{ if(document.contains(t) && !t.disabled){ t.dataset.confirm=""; t.textContent="저장"; } }, 4000); return; }
     const base = weekAt(date);
     const body = ev ? opsOf(base, {event:ev, mc:"", prayer:""}) : opsOf(base, {event:"", mc:val("w-mc"), prayer:val("w-prayer"), hymn:val("w-hymn")});
     t.disabled=true;
@@ -2608,6 +2636,7 @@ document.addEventListener("change", async e => {
 document.addEventListener("input", e => {
   if(e.target.tagName==="TEXTAREA") grow(e.target);
   const id=e.target.id;
+  if(id.startsWith("ex-") && EXP_KEEP.includes(id.slice(3))) setTimeout(keepExp, 0);
   if(id==="so-start"||id==="so-end"){ syncSoldierCalc(); return; }
   if(id==="ef-q"){ clearTimeout(S._qt); S._qt=setTimeout(()=>{ S.eF.q=e.target.value; S.ePage=1; render(); }, 250); return; }
   if(id==="n-q"){ clearTimeout(S._qt); S._qt=setTimeout(()=>{ S.nQ=e.target.value; S.nPage=1; render(); }, 250); return; }
