@@ -3,6 +3,7 @@
 //  · onPost: 관리자가 게시판 글을 공지로 올리면 모두에게 알림
 //  · chg*: 부서 내용이 바뀌면 같은 부서의 다른 운영자에게 알림
 //  · deleteAccount: 본인 탈퇴 (계정과 내가 남긴 기록 삭제)
+//  · linkLogin / resetPassword: 아이디 연결, 관리자의 임시 비밀번호
 //  · onMember / onRequest / onExpenseWrite: 가입 신청·수정 요청·지출결의서가 들어오는 순간 알림
 import { readFileSync } from "node:fs";
 import { setGlobalOptions } from "firebase-functions/v2";
@@ -14,6 +15,7 @@ import { getFirestore, FieldPath, FieldValue } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
 import { initializeApp } from "firebase-admin/app";
 import { runRemind } from "./remind.js";
+import { linkId, resetPw } from "./login.js";
 
 let region = "asia-northeast3";
 try { region = JSON.parse(readFileSync(new URL("./region.json", import.meta.url))).region || region; } catch {}
@@ -76,6 +78,15 @@ export const deleteAccount = onCall(async req => {
   console.log("탈퇴", uid, JSON.stringify(n));
   return { ok: true, ...n };
 });
+
+// 아이디·비밀번호 로그인 (비밀번호는 기록에 남기지 않아요)
+const HTTPS = ["unauthenticated", "invalid-argument", "permission-denied", "failed-precondition", "already-exists", "not-found"];
+const callable = fn => onCall(async req => {
+  try { return await fn(getAuth(), getFirestore(), req.auth?.uid, req.data || {}); }
+  catch (e) { if (HTTPS.includes(e.code)) throw new HttpsError(e.code, e.message); console.error("로그인 작업 실패", e.code || e.name); throw new HttpsError("internal", "잠시 후 다시 시도해 주세요"); }
+});
+export const linkLogin = callable(linkId);
+export const resetPassword = callable(resetPw);
 
 // 부서 변경 알림
 export const chgSoldiers = onDocumentWrittenWithAuthContext("soldiers/{id}", ev => notifyChange("soldiers", ev));

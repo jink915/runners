@@ -20,7 +20,7 @@ const DEFAULT_TOPICS = `1. 지난 주 주신 말씀에 대한 감사
 
 (관리자가 더보기 → 기도제목에서 실제 기도제목을 적어 두면 이 내용 대신 보여요)`;
 
-const APP_VERSION = "12.29-2";   // 더보기 맨 아래에 보여서, 휴대폰이 최신 버전인지 확인할 수 있어요
+const APP_VERSION = "12.29-3";   // 더보기 맨 아래에 보여서, 휴대폰이 최신 버전인지 확인할 수 있어요
 const store = { get:k=>{ try{ return localStorage.getItem(k); }catch{ return null; } }, set:(k,v)=>{ try{ v==null?localStorage.removeItem(k):localStorage.setItem(k,v); }catch{} } };
 // 알림 종류: 기본 요일(0=일 … 6=토)과 시각(시). 각자 앱에서 바꿀 수 있어요.
 const ALERTS = [
@@ -326,6 +326,66 @@ function weekRow(w, nx, opts={}){
 }
 
 /* ---------- 로그인 ---------- */
+// 아이디는 "아이디@id.anam1-runners.web.app" 꼴로 저장해요 (functions/login.js와 같게)
+const ID_DOMAIN = "id.anam1-runners.web.app", ID_RE = /^[a-z0-9_]{4,20}$/;
+const idMail = id => id.trim().toLowerCase()+"@"+ID_DOMAIN;
+const loginIdOf = mail => (mail||"").endsWith("@"+ID_DOMAIN) ? mail.split("@")[0] : "";
+const mailText = mail => loginIdOf(mail) ? `아이디 ${loginIdOf(mail)}` : (mail||"");
+const hasPw = () => !!S.user?.providerData?.some(p=>p.providerId==="password");
+const AUTH_ERR = { "auth/invalid-credential":"아이디나 비밀번호가 맞지 않아요", "auth/wrong-password":"아이디나 비밀번호가 맞지 않아요", "auth/user-not-found":"아이디나 비밀번호가 맞지 않아요", "auth/invalid-login-credentials":"아이디나 비밀번호가 맞지 않아요",
+  "auth/email-already-in-use":"이미 쓰는 아이디예요", "auth/weak-password":"비밀번호를 8자 이상으로 적어 주세요", "auth/password-does-not-meet-requirements":"비밀번호를 더 길고 복잡하게 적어 주세요", "auth/too-many-requests":"여러 번 틀려서 잠시 막혔어요. 조금 뒤에 다시 해 주세요", "auth/operation-not-allowed":"아이디 로그인은 아직 준비 중이에요", "auth/network-request-failed":"인터넷 연결을 확인해 주세요", "auth/user-disabled":"사용이 중지된 계정이에요" };
+const authErr = e => AUTH_ERR[e?.code] || (String(e?.code||"").startsWith("functions/") && e.code!=="functions/internal" && /[가-힣]/.test(e.message||"") ? e.message : "잠시 후 다시 시도해 주세요");
+async function callFn(name, data){ const m = await import(SDK+"firebase-functions.js"); return (await m.httpsCallable(m.getFunctions(FB.app, "asia-northeast3"), name)(data)).data; }
+const pwField = (id, label, ac) => `<label class="field"><span>${label}</span><input id="${id}" type="password" maxlength="100" autocomplete="${ac}"></label>`;
+const idField = id => `<label class="field"><span>아이디</span><input id="${id}" maxlength="20" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="영문 소문자·숫자 4자 이상"></label>`;
+function signupSheet(){
+  openSheet("가입하기", `<form class="fields" data-enter="doSignup" onsubmit="return false">
+    <label class="field"><span>이름 (일정에 적히는 이름과 똑같이)</span><input id="su-name" maxlength="20" autocomplete="name" spellcheck="false"></label>
+    ${idField("su-id")}${pwField("su-pw","비밀번호 (8자 이상)","new-password")}${pwField("su-pw2","비밀번호 확인","new-password")}</form>`,
+    `<button class="btn pri block" type="button" data-act="doSignup">가입 신청</button>`);
+}
+function loginSheet(){
+  if(hasPw()) openSheet("비밀번호 바꾸기", `<form class="fields" data-enter="doChangePw" onsubmit="return false">
+      <div class="field"><span>아이디</span><span class="readout">${esc(loginIdOf(S.user.email))}</span></div><input type="text" autocomplete="username" value="${esc(loginIdOf(S.user.email))}" hidden>
+      ${pwField("cp-old","지금 비밀번호","current-password")}${pwField("su-pw","새 비밀번호 (8자 이상)","new-password")}${pwField("su-pw2","새 비밀번호 확인","new-password")}</form>`,
+      `<button class="btn pri block" type="button" data-act="doChangePw">바꾸기</button>`);
+  else openSheet("아이디 만들기", `<form class="fields" data-enter="doLinkId" onsubmit="return false">${idField("su-id")}${pwField("su-pw","비밀번호 (8자 이상)","new-password")}${pwField("su-pw2","비밀번호 확인","new-password")}</form>`,
+      `<button class="btn pri block" type="button" data-act="doLinkId">만들기</button>`);
+}
+// 적은 값 확인: 문제가 있으면 그 칸으로 옮겨 주고 null
+function readCred(needId){
+  const bad = (id,msg)=>{ toast(msg); document.getElementById(id)?.focus(); return null; };
+  const id = needId ? val("su-id").trim().toLowerCase() : "", pw = document.getElementById("su-pw")?.value||"";
+  if(needId && !ID_RE.test(id)) return bad("su-id","아이디는 영문 소문자와 숫자로 4~20자예요");
+  if(pw.length<8) return bad("su-pw","비밀번호를 8자 이상으로 적어 주세요");
+  if(pw!==document.getElementById("su-pw2")?.value) return bad("su-pw2","비밀번호가 서로 달라요");
+  return {id, pw};
+}
+async function idAction(a, t){
+  if(!FB){ toast("아직 연결 중이에요"); return; }
+  const A = FB.a; let run;
+  if(a==="idLogin"){ const id=val("li-id").trim().toLowerCase(), pw=document.getElementById("li-pw")?.value||"";
+    if(!id || !pw){ toast(id?"비밀번호를 적어 주세요":"아이디를 적어 주세요"); document.getElementById(id?"li-pw":"li-id")?.focus(); return; }
+    if(!ID_RE.test(id)){ toast(AUTH_ERR["auth/invalid-credential"]); return; }
+    run = ()=>A.signInWithEmailAndPassword(FB.auth, idMail(id), pw); }
+  if(a==="doSignup"){ const name=val("su-name").replace(/\s+/g,""); if(!name){ toast("이름을 적어 주세요"); document.getElementById("su-name")?.focus(); return; }
+    const c=readCred(true); if(!c) return; S.signupName=name;
+    run = async()=>{ await A.createUserWithEmailAndPassword(FB.auth, idMail(c.id), c.pw); closeSheetQuiet(); }; }
+  if(a==="doLinkId"){ const c=readCred(true); if(!c) return;
+    run = async()=>{ await callFn("linkLogin", {id:c.id, password:c.pw});
+      // 비밀번호가 생기면 예전 로그인 표가 만료돼서, 같은 계정으로 바로 다시 로그인해요
+      const r = await A.signInWithEmailAndPassword(FB.auth, idMail(c.id), c.pw); S.user = r.user; closeSheet(); render(); toast("아이디를 만들었어요"); }; }
+  if(a==="doChangePw"){ const old=document.getElementById("cp-old")?.value||""; if(!old){ toast("지금 비밀번호를 적어 주세요"); document.getElementById("cp-old")?.focus(); return; }
+    const c=readCred(false); if(!c) return;
+    run = async()=>{ const u=FB.auth.currentUser; await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, old)); await A.updatePassword(u, c.pw); closeSheet(); toast("비밀번호를 바꿨어요"); }; }
+  if(a==="resetPw"){ if(t.dataset.confirm!=="1"){ t.dataset.confirm="1"; t.textContent="지금 비밀번호는 못 쓰게 돼요. 한 번 더"; setTimeout(()=>{ if(document.contains(t) && !t.disabled){ t.dataset.confirm=""; t.textContent="임시 비밀번호 만들기"; } }, 4000); return; }
+    run = async()=>{ const r = await callFn("resetPassword", {target:t.dataset.id}); const box=document.getElementById("m-temp"); if(!box) return;
+      box.innerHTML = `<span class="readout">아이디 <b>${esc(r.id)}</b><br>임시 비밀번호 <b class="tnum">${esc(r.password)}</b></span><button class="btn" type="button" data-act="copyTemp">${icon("copy")}복사</button>`; box.dataset.copy = `러너스 아이디: ${r.id}\n임시 비밀번호: ${r.password}\n로그인한 뒤 더보기에서 비밀번호를 바꿔 주세요.`; }; }
+  if(!run) return;
+  const btn = t?.matches?.("button") ? t : document.querySelector(`[data-act="${a}"]`); if(btn){ if(btn.disabled) return; btn.disabled=true; }
+  try{ await run(); }catch(e){ toast(a==="doChangePw" && ["auth/invalid-credential","auth/wrong-password","auth/invalid-login-credentials"].includes(e?.code) ? "지금 비밀번호가 맞지 않아요" : authErr(e)); }
+  if(btn) btn.disabled=false;
+}
 function vLogin(){
   const ready = S.fbReady;
   return `<section class="login" aria-labelledby="login-title">
@@ -335,7 +395,14 @@ function vLogin(){
     <h1 id="login-title" translate="no">러너스</h1>
     <p class="tag">진실됨으로 하나님께 나아가자<br>주일 예배 준비를 한곳에서</p>
     ${sheep("heart")}
-    <button class="gbtn" type="button" data-act="login" ${ready?"":"disabled"}>${GOOGLE}${ready?"Google 계정으로 시작하기":"연결하는 중…"}</button>
+    <form class="idform" data-enter="idLogin" onsubmit="return false">
+      <input id="li-id" aria-label="아이디" placeholder="아이디" maxlength="20" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <input id="li-pw" type="password" aria-label="비밀번호" placeholder="비밀번호" maxlength="100" autocomplete="current-password">
+      <button class="btn pri block" type="button" data-act="idLogin" ${ready?"":"disabled"}>${ready?"로그인":"연결하는 중…"}</button>
+    </form>
+    <p class="or"><span>또는</span></p>
+    <button class="gbtn" type="button" data-act="login" ${ready?"":"disabled"}>${GOOGLE}Google로 로그인</button>
+    <button class="link-btn signup" type="button" data-act="signup" ${ready?"":"disabled"}>아이디로 가입하기</button>
     <a class="gate-privacy" href="privacy.html" target="_blank" rel="noopener">개인정보 처리 안내</a>
   </section>`;
 }
@@ -354,7 +421,7 @@ function vPending(){
       <label class="field"><span>러너스에서 쓰는 이름 (일정에 적히는 이름과 똑같이)</span>
         <input id="pend-name" name="name" autocomplete="name" spellcheck="false" maxlength="20" value="${esc(m.name||"")}"></label>
       <button class="btn pri block" type="button" data-act="savePendName">이름 저장</button>
-      <span class="hint">${esc(S.user?.email||"")}</span>
+      <span class="hint">${esc(mailText(S.user?.email))}</span>
     </div>`}
     <button class="btn" type="button" data-act="logout">${icon("logout")}다른 계정으로 로그인</button>
   </section>`;
@@ -373,12 +440,12 @@ function vMembers(){
   if(!S.got.m) return skeleton();
   const by = st => S.members.filter(m=>m.status===st).sort((a,b)=>(a.name||"").localeCompare(b.name||"","ko"));
   const pend = by("pending"), ok = by("approved"), rej = by("rejected");
-  const row = (m, acts) => `<div class="row">${av(m.name||m.email)}<span class="main"><span class="t">${esc(m.name||"(이름 없음)")} ${roleChip(m)}</span><span class="s">${esc(m.email)}</span></span>${acts}</div>`;
+  const row = (m, acts) => `<div class="row">${av(m.name||m.email)}<span class="main"><span class="t">${esc(m.name||"(이름 없음)")} ${roleChip(m)}</span><span class="s">${esc(mailText(m.email))}</span></span>${acts}</div>`;
   return `${head("멤버 관리", `멤버 ${ok.length}명${pend.length?` · 승인 대기 ${pend.length}명`:""}`)}
     ${pend.length?section("승인 대기", `<div class="card list">${pend.map(m=>row(m, `<span class="acts">
         <button class="btn sm danger" type="button" data-act="rejectMember" data-id="${m.id}">거절</button>
         <button class="btn sm pri" type="button" data-act="editMember" data-id="${m.id}">${icon("check")}권한 정하고 승인</button></span>`)).join("")}</div>`):""}
-    ${section("멤버", `<div class="card list">${ok.map(m=>`<button type="button" class="row" data-act="editMember" data-id="${m.id}" aria-label="${esc(m.name)} 편집">${av(m.name||m.email)}<span class="main"><span class="t">${esc(m.name||"(이름 없음)")} ${roleChip(m)}</span><span class="s">${deptLine(m)} · ${esc(m.email)}</span></span>${icon("chev","chev")}</button>`).join("")||`<p class="note" style="padding:16px">아직 승인한 멤버가 없어요</p>`}</div>`)}
+    ${section("멤버", `<div class="card list">${ok.map(m=>`<button type="button" class="row" data-act="editMember" data-id="${m.id}" aria-label="${esc(m.name)} 편집">${av(m.name||m.email)}<span class="main"><span class="t">${esc(m.name||"(이름 없음)")} ${roleChip(m)}</span><span class="s">${deptLine(m)} · ${esc(mailText(m.email))}</span></span>${icon("chev","chev")}</button>`).join("")||`<p class="note" style="padding:16px">아직 승인한 멤버가 없어요</p>`}</div>`)}
     ${rej.length?section("거절함", `<div class="card list">${rej.map(m=>row(m, `<span class="acts">
         <button class="btn sm" type="button" data-act="deleteMember" data-id="${m.id}">기록 지우기</button>
         <button class="btn sm" type="button" data-act="editMember" data-id="${m.id}">승인</button></span>`)).join("")}</div>`):""}`;
@@ -398,7 +465,8 @@ function memberSheet(id){
         <div class="lv-row" data-dept="${d}"><span class="set-ic" style="--c:${DEPTS[d].color}">${icon(DEPTS[d].icon)}</span><b>${DEPTS[d].name}</b>
           <div class="seg mini" role="radiogroup" aria-label="${DEPTS[d].name} 권한">${LV.map(([v,l])=>`<button type="button" role="radio" data-act="mLevel" data-d="${d}" data-v="${v}" aria-pressed="${lv===v}" aria-checked="${lv===v}">${l}</button>`).join("")}</div></div>`; }).join("")}</div>
       <p class="lv-sum" id="m-sum"></p></div>`}
-    <div class="field"><span>이메일</span><span class="readout">${esc(m.email)}</span></div></div>`,
+    <div class="field"><span>${loginIdOf(m.email)?"아이디":"이메일"}</span><span class="readout">${esc(loginIdOf(m.email)||m.email)}</span></div>
+    ${owner || (admin && !S.isOwner) ? "" : `<div class="field"><span>비밀번호를 잊었을 때</span><div id="m-temp"><button class="btn" type="button" data-act="resetPw" data-id="${m.id}">임시 비밀번호 만들기</button></div></div>`}</div>`,
     owner ? `<button class="btn pri block" type="button" data-act="saveMember" data-id="${m.id}">저장</button>`
     : approving ? `<button class="btn danger" type="button" data-act="rejectMember" data-id="${m.id}">거절</button><button class="btn pri" type="button" data-act="saveMember" data-id="${m.id}" data-approve="1">${icon("check")}승인</button>`
     : `<button class="btn danger" type="button" data-act="rejectMember" data-id="${m.id}">내보내기</button><button class="btn pri" type="button" data-act="saveMember" data-id="${m.id}">저장</button>`);
@@ -594,12 +662,13 @@ function vMore(){
   const setRow = (c, ic, t, s, right="", act="") => `<${act?"button":"div"} ${act?`type="button" ${act}`:""} class="row"><span class="set-ic" style="--c:${c}">${icon(ic)}</span><span class="main"><span class="t">${t}</span>${s?`<span class="s" style="white-space:normal">${s}</span>`:""}</span>${right}</${act?"button":"div"}>`;
   const noDept = !ALL_DEPTS.some(sees);
   return `${head("더보기")}
-    <button type="button" class="card profile-card" data-act="editProfile" aria-label="내 프로필 꾸미기"><div class="profile">${av(myName()||u?.email||"?","lg")}<div class="main"><div class="t">${esc(myName()||"러너스 멤버")}</div><div class="s">${esc(S.profiles[S.user?.uid]?.bio || u?.email || "")}</div></div>${isOwnerUser()?`<span class="chip acc">최고 관리자</span>`:`<span class="chip ${S.isAdmin||editOf(S.member).length?"acc":"mute"}">${S.isAdmin?"관리자":editOf(S.member).length?"운영자":"멤버"}</span>`}${icon("chev","chev")}</div></button>
+    <button type="button" class="card profile-card" data-act="editProfile" aria-label="내 프로필 꾸미기"><div class="profile">${av(myName()||u?.email||"?","lg")}<div class="main"><div class="t">${esc(myName()||"러너스 멤버")}</div><div class="s">${esc(S.profiles[S.user?.uid]?.bio || mailText(u?.email))}</div></div>${isOwnerUser()?`<span class="chip acc">최고 관리자</span>`:`<span class="chip ${S.isAdmin||editOf(S.member).length?"acc":"mute"}">${S.isAdmin?"관리자":editOf(S.member).length?"운영자":"멤버"}</span>`}${icon("chev","chev")}</div></button>
     ${section("설정", `<div class="card list">
       ${setRow("#5B6CF0","moon","화면 모드","",`<div class="seg mini" role="group" aria-label="화면 모드"><button type="button" data-act="themeSet" data-v="light" aria-pressed="${!isDark()}">밝게</button><button type="button" data-act="themeSet" data-v="dark" aria-pressed="${isDark()}">어둡게</button></div>`)}
       ${standalone?"":setRow("#2F9E6B","phone","휴대폰에 앱 설치", "",
         `<button class="btn icon install-btn" type="button" data-act="install" aria-label="앱 설치">${icon("download")}</button>`)}
       ${setRow("#F0A020","bell","알림", S.push.token?(S.push.prefs.all?`${ALERTS.filter(a=>S.push.prefs[a.k].on && alertVisible(a)).length}개 켜짐`:"전체 꺼짐"):"", S.push.token?(S.push.prefs.all?`<span class="chip ok">켜짐</span>`:`<span class="chip mute">꺼짐</span>`):icon("chev","chev"),'data-act="notify"')}
+      ${S.isOwner?"":setRow("#24509A","shield",hasPw()?"비밀번호 바꾸기":"아이디 만들기", hasPw()?`아이디 ${esc(loginIdOf(u.email))}`:"", icon("chev","chev"),'data-act="loginSet"')}
       ${S.isAdmin?setRow("#7A5CE0","users","멤버 관리", pendingCount()?`승인 대기 <b>${pendingCount()}명</b>`:"", pendingCount()?`<span class="chip warn plain">${pendingCount()}</span>`:icon("chev","chev"),'data-act="goMembers"'):""}
       ${setRow("#14A3A0","edit","수정 요청", S.isAdmin ? (openReqCount()?`새로 온 요청 <b>${openReqCount()}건</b>`:"") : "",
         S.isAdmin && openReqCount() ? `<span class="chip warn plain">${openReqCount()}</span>` : icon("chev","chev"), 'data-act="goRequests"')}
@@ -2186,7 +2255,7 @@ function reqSheet(id){
   const d = tsOf(r);
   openSheet(admin&&!own?`${esc(r.name||"")}님의 요청`:"내 요청", `<div class="fields">
     <div class="field"><span>${(REQ_CAT[r.cat]||REQ_CAT.etc)[0]}${r.where?` · ${esc(r.where)}`:""} · ${d?`${d.getMonth()+1}월 ${d.getDate()}일 ${pad(d.getHours())}:${pad(d.getMinutes())}`:"방금"}</span>
-      <div class="req-text">${esc(r.text)}</div>${admin?`<span class="hint">${esc(r.email||"")}</span>`:""}</div>
+      <div class="req-text">${esc(r.text)}</div>${admin?`<span class="hint">${esc(mailText(r.email))}</span>`:""}</div>
     ${admin?`<div class="field"><span class="lab" id="lab-st">처리 상태</span><div class="seg" role="radiogroup" aria-labelledby="lab-st">${Object.entries(REQ_ST).map(([k,[t]])=>`<button type="button" role="radio" data-act="reqSt" data-v="${k}" aria-pressed="${(r.status||"open")===k}" aria-checked="${(r.status||"open")===k}">${t}</button>`).join("")}</div></div>
       <label class="field"><span>답변 (요청한 사람에게 보여요)</span><textarea id="rq-reply" rows="4" maxlength="2000" placeholder="예: 다음 업데이트에 반영할게요!">${esc(r.reply||"")}</textarea></label>`
     :`<div class="field"><span>처리 상태</span><span class="readout">${(REQ_ST[r.status]||REQ_ST.open)[0]}</span></div>
@@ -2241,7 +2310,9 @@ function render(){
   document.body.classList.toggle("gate", gate);
   if(gate){
     if(!S.authReady && S.mode!=="setup"){ main.innerHTML=splash(); return; } // 로그인 상태 확인 전엔 로딩 화면 (로그인 화면이 깜빡이지 않도록)
-    main.innerHTML = vLogin(); syncThemeButtons(); return;
+    const li=["li-id","li-pw"].map(i=>document.getElementById(i)?.value||""), af=document.activeElement?.id;
+    main.innerHTML = vLogin(); ["li-id","li-pw"].forEach((i,k)=>{ document.getElementById(i).value=li[k]; }); if(af==="li-id"||af==="li-pw") document.getElementById(af).focus({preventScroll:true});
+    syncThemeButtons(); return;
   }
   if(!S.memberReady){ document.body.classList.add("gate"); main.innerHTML=splash(); return; }
   if(!S.approved){ document.body.classList.add("gate"); const ae=document.activeElement?.id; main.innerHTML = vPending(); syncThemeButtons(); if(ae) document.getElementById(ae)?.focus({preventScroll:true}); return; }
@@ -2592,6 +2663,10 @@ document.addEventListener("click", async e => {
   if(a==="copyTopics") copy(document.getElementById("t-topics")?.value || S.topics || DEFAULT_TOPICS);
   if(a==="saveTopics"){ const v=document.getElementById("t-topics").value; if(await write(()=>S.db.doc("config/topics").set({text:v}),"기도제목을 저장했어요")) closeSheet(); }
   if(a==="login") login();
+  if(a==="signup"){ signupSheet(); return; }
+  if(a==="loginSet"){ loginSheet(); return; }
+  if(["idLogin","doSignup","doLinkId","doChangePw","resetPw"].includes(a)){ idAction(a, t); return; }
+  if(a==="copyTemp"){ copy(document.getElementById("m-temp")?.dataset.copy||""); return; }
   if(a==="privacy"){ privacySheet(); return; }
   if(a==="leave"){ leaveSheet(); return; }
   if(a==="doLeave"){ if(val("leave-ok")!=="탈퇴"){ toast("'탈퇴'라고 적어 주세요"); document.getElementById("leave-ok")?.focus(); return; }
@@ -2658,6 +2733,8 @@ document.addEventListener("input", e => {
     if(src) src.textContent = r ? `챙김부 명단: ${r}` : ""; }
 });
 document.addEventListener("keydown", e => {
+  if(e.key==="Enter" && e.target.matches?.("form[data-enter] input") && !e.isComposing){ e.preventDefault(); const f=[...e.target.form.querySelectorAll("input:not([hidden])")], n=f[f.indexOf(e.target)+1];
+    if(n && !n.value) n.focus(); else idAction(e.target.form.dataset.enter, null); return; }
   if(e.key==="Enter" && e.target.id==="tm-new" && !e.isComposing){ e.preventDefault(); document.querySelector('[data-act="addMember"]')?.click(); return; }
   if(e.key==="Enter" && (e.target.id==="lg-amt"||e.target.id==="lg-memo") && !e.isComposing){ e.preventDefault(); document.querySelector('[data-act="lgAdd"]')?.click(); return; }
   if((e.key==="Enter"||e.key===" ") && e.target.matches?.('tr[data-act]')){ e.preventDefault(); e.target.click(); return; } if(e.key==="Escape"){ if(sheetOpen) closeSheet(); else closeDrawer(); } });
@@ -2789,7 +2866,7 @@ async function startFirebase(){
       if(!snap.exists()){
         // 처음 로그인: 가입 신청 (최고 관리자는 바로 승인된 관리자로)
         const owner = (await ownerCheck) === true || S.isOwner; S.isOwner = owner;
-        try{ await setDoc(ref, { name:(u.displayName||"").replace(/\s+/g,"").slice(0,20) || (u.email||"").split("@")[0].slice(0,20), email:u.email||"", photo:u.photoURL||"",
+        try{ await setDoc(ref, { name:(S.signupName||u.displayName||"").replace(/\s+/g,"").slice(0,20) || (u.email||"").split("@")[0].slice(0,20), email:u.email||"", photo:u.photoURL||"",
           status: owner?"approved":"pending", role: owner?"admin":"member", depts: owner?[...ALL_DEPTS]:[], owner, createdAt: fsM.serverTimestamp() }); }
         catch{ S.memberReady=true; S.member={status:"pending"}; if(S.isOwner){ S.approved=true; S.isAdmin=true; S.canEdit=true; startData(); } else toast("가입 신청을 저장하지 못했어요. 다시 로그인해 주세요"); render(); }
         return;
